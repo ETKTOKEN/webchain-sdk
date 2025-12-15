@@ -1,0 +1,15 @@
+
+### **4. Initial Setup Commands**
+```bash
+# Initialize npm package
+npm init -y
+
+# Install dependencies
+npm install axios yargs inquirer chalk ora table
+
+# Install dev dependencies
+npm install --save-dev jest eslint
+
+# Initialize git
+git init
+echo "node_modules/\n.DS_Store\n*.log\n" > .gitignore

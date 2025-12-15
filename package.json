@@ -1,0 +1,46 @@
+{
+    "name": "webchain-blockchain-sdk",
+    "version": "1.0.9",
+    "description": "Official WebChain Blockchain SDK - Production-ready ETK transfers with OTP security",
+    "main": "src/index.js",
+    "bin": {
+      "webchain": "./bin/webchain-cli.js"
+    },
+    "scripts": {
+      "test": "echo \"No tests yet\"",
+      "start": "node bin/webchain-cli.js",
+      "demo": "node examples/transfer-demo.js"
+    },
+    "keywords": [
+      "webchain",
+      "blockchain",
+      "sdk",
+      "crypto",
+      "ethereum",
+      "etk",
+      "otp"
+    ],
+    "author": {
+      "name": "E-TALK",
+      "url": "https://github.com/ETKTOKEN"
+    },
+    "license": "MIT",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/ETKTOKEN/webchain-sdk.git"
+    },
+    "bugs": {
+      "url": "https://github.com/ETKTOKEN/webchain-sdk/issues"
+    },
+    "homepage": "https://github.com/ETKTOKEN/webchain-sdk#readme",
+    "dependencies": {
+      "axios": "^1.6.0",
+      "yargs": "^17.7.2",
+      "secp256k1": "^4.0.3",
+      "keccak": "^3.0.2",
+      "bignumber.js": "^9.1.1",
+      "rlp": "^3.0.0",
+      "ethereumjs-util": "^7.1.5",
+      "ethereumjs-tx": "^3.0.0"
+    }
+  }

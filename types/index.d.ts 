@@ -1,0 +1,63 @@
+declare module '@webchain/sdk' {
+  interface WebChainConfig {
+    rpcUrl?: string;
+    chainId?: number;
+    gasPrice?: string;
+  }
+  
+  interface Wallet {
+    privateKey: string;
+    publicKey: string;
+    address: string;
+  }
+  
+  interface Transaction {
+    nonce: string;
+    to: string;
+    value: string;
+    gasPrice?: string;
+    gasLimit?: string;
+    data?: string;
+  }
+  
+  interface Validator {
+    address: string;
+    onchainBalance: string;
+    offchainBalance: string;
+    userId: number;
+    isSuperValidator: boolean;
+  }
+  
+  class WebChainSDK {
+    constructor(config?: WebChainConfig);
+    
+    static create(config: WebChainConfig): WebChainSDK;
+    static Wallet: typeof WalletClass;
+    static utils: typeof utils;
+    
+    getBalance(address: string, includePending?: boolean): Promise<number>;
+    sendTransaction(params: any): Promise<string>;
+    sendTransactionWithOTP(params: any): Promise<string>;
+    getValidators(): Promise<Validator[]>;
+  }
+  
+  class WalletClass {
+    static generate(): Wallet;
+    static fromPrivateKey(privateKey: string): Wallet;
+    static createFromMnemonic(mnemonic: string): Wallet;
+    static validateAddress(address: string): boolean;
+    static toChecksumAddress(address: string): string;
+  }
+  
+  const utils: {
+    toWei: (amount: string | number, decimals?: number) => string;
+    fromWei: (amount: string | number, decimals?: number) => string;
+    formatBalance: (balance: string | number, decimals?: number) => string;
+    isValidAddress: (address: string) => boolean;
+    hexToNumber: (hex: string) => number;
+    numberToHex: (num: number) => string;
+  };
+  
+  export default WebChainSDK;
+  export { WalletClass as Wallet, utils };
+}

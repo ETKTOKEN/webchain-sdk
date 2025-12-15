@@ -1,0 +1,7 @@
+#!/usr/bin/env node
+console.log('WebChain CLI v1.0.0');
+console.log('Usage: webchain [command]');
+console.log('\nCommands:');
+console.log('  wallet create    Create new wallet');
+console.log('  balance <addr>   Check balance');
+console.log('  --help           Show help');
