@@ -100,10 +100,14 @@ class WebChainSDK {
     });
   }
   
-  async sendETKTransactionWithOTP(signedTx, userId, otp = null) {
-    return this.client.sendETKTransactionWithOTP(signedTx, userId, otp);
+  async sendETKTransactionWithOTP(signedTx, userId, otp = null, privateKey = null) {
+    return this.client.sendETKTransactionWithOTP(signedTx, userId, otp, privateKey);
   }
   
+  async validateWallet(userId, walletAddress) {
+    return this.client.validateWallet(userId, walletAddress);
+  }
+
   // === REST API METHODS ===
   async getUserBalance(userId, checkValidator = false) {
     return this.client.getUserBalance(userId, checkValidator);

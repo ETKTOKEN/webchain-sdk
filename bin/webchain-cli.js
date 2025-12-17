@@ -230,8 +230,43 @@ cli
     
         if (!argv.otp) {
           console.log('\n📱 Requesting OTP...');
-          const res = await sdk.sendETKTransactionWithOTP(tx.raw, argv.userId);
-    
+          
+          try {
+            const validation = await sdk.validateWallet(argv.userId, argv.from);
+            
+            if (validation.valid) {
+              console.log('✅ Wallet validation successful');
+              console.log(`Wallet ${argv.from} belongs to user ${argv.userId}`);
+            } else {
+              console.error('❌ Wallet validation failed');
+              
+              // Smart error messages 
+              if (validation.error === 'User not found') {
+                console.error(`Error: User ID ${argv.userId} does not exist`);
+              } else if (validation.error === 'User has no wallet registered') {
+                console.error(`Error: User ${argv.userId} has no wallet registered`);
+              } else if (validation.error === 'Invalid wallet address format') {
+                console.error(`Error: Invalid wallet address format: ${argv.from}`);
+              } else if (validation.error) {
+                console.error(`Error: ${validation.error}`);
+              } else if (validation.expected_wallet) {
+                console.error(`Expected: ${validation.expected_wallet}`);
+                console.error(`Got: ${validation.provided_wallet || argv.from}`);
+              } else {
+                console.error(`Wallet ${argv.from} does not belong to user ${argv.userId}`);
+              }
+              
+              process.exit(1);
+            }
+            
+          } catch (error) {
+            console.error('❌ Wallet validation error:', error.message);
+            process.exit(1);
+          }
+          
+          // Then request OTP 
+          const res = await sdk.sendETKTransactionWithOTP(tx.raw, argv.userId, null, privateKey);
+          
           if (res === 'pending_otp') {
             argv.otp = (await askQuestion('Enter OTP: ')).trim();
           } else {
@@ -245,10 +280,12 @@ cli
         }
     
         console.log('\n📤 Submitting transaction...');
+        
         const txHash = await sdk.sendETKTransactionWithOTP(
           tx.raw,
           argv.userId,
-          argv.otp
+          argv.otp,
+          privateKey
         );
     
         console.log('✅ Transaction submitted');
