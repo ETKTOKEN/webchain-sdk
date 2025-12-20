@@ -10,7 +10,7 @@ class WebChainSDK {
     this.transactions = new TransactionBuilder(config);
   }
   
-  // === ETH METHODS ===
+  
   async getChainId() {
     return this.client.getChainId();
   }
@@ -47,7 +47,7 @@ class WebChainSDK {
     return this.client.getBlockByHash(blockHash, fullTxs);
   }
   
-  // === ETK METHODS ===
+  
   async getETKChainId() {
     return this.client.getETKChainId();
   }
@@ -92,7 +92,7 @@ class WebChainSDK {
     return this.client.getETKSupply();
   }
   
-  // === TRANSACTION METHODS ===
+  
   async createETKTransfer(privateKey, toAddress, amountETK) {
     return this.transactions.createETKTransfer(privateKey, toAddress, amountETK, {
       client: this.client,
@@ -108,7 +108,7 @@ class WebChainSDK {
     return this.client.validateWallet(userId, walletAddress);
   }
 
-  // === REST API METHODS ===
+  
   async getUserBalance(userId, checkValidator = false) {
     return this.client.getUserBalance(userId, checkValidator);
   }
@@ -137,13 +137,13 @@ class WebChainSDK {
     return this.client.getDebugChain();
   }
   
-  // === BATCH REQUESTS ===
+
   async batchCall(requests) {
     return this.client.batchCall(requests);
   }
 }
 
-// Static properties
+
 WebChainSDK.Wallet = Wallet;
 WebChainSDK.utils = utils;
 

@@ -13,7 +13,7 @@ const rl = readline.createInterface({
 
 console.log(chalk.blue.bold('🚀 WebChain SDK Publishing Tool\n'));
 
-// Check if we're in the right directory
+
 const packagePath = resolve(__dirname, '../package.json');
 if (!existsSync(packagePath)) {
   console.error(chalk.red('❌ Error: package.json not found!'));
@@ -46,7 +46,7 @@ async function runCommand(command, description) {
 }
 
 async function publish() {
-  // Step 1: Check npm login status
+  
   console.log(chalk.cyan('\n🔐 Checking npm login status...'));
   try {
     execSync('npm whoami', { stdio: 'pipe' });
@@ -63,7 +63,7 @@ async function publish() {
     }
   }
 
-  // Step 2: Run tests
+  
   const runTests = await askQuestion('Run tests before publishing?');
   if (runTests) {
     const testsPassed = await runCommand('npm test', 'Running tests');
@@ -74,7 +74,7 @@ async function publish() {
     }
   }
 
-  // Step 3: Build the package
+  
   console.log(chalk.cyan('\n🔨 Building package...'));
   const buildSuccess = await runCommand('npm run build', 'Building package');
   if (!buildSuccess) {
@@ -83,7 +83,7 @@ async function publish() {
     return;
   }
 
-  // Step 4: Check if files exist
+  
   console.log(chalk.cyan('\n📁 Verifying build files...'));
   const requiredFiles = [
     'src/index.js',
@@ -113,7 +113,7 @@ async function publish() {
     return;
   }
 
-  // Step 5: Dry run (optional)
+  
   const dryRun = await askQuestion('Perform dry run first?');
   if (dryRun) {
     console.log(chalk.cyan('\n🧪 Performing dry run...'));
@@ -125,7 +125,7 @@ async function publish() {
     }
   }
 
-  // Step 6: Confirm publishing
+  
   console.log(chalk.yellow.bold(`\n⚠️  READY TO PUBLISH: ${packageJson.name}@${packageJson.version}`));
   console.log(chalk.yellow('This will make the package publicly available on npmjs.org\n'));
   
@@ -136,7 +136,7 @@ async function publish() {
     return;
   }
 
-  // Step 7: Publish
+  
   console.log(chalk.cyan('\n🚀 Publishing to npm...'));
   const publishSuccess = await runCommand('npm publish --access public', 'Publishing to npm');
   
@@ -144,7 +144,7 @@ async function publish() {
     console.log(chalk.green.bold(`\n🎉 SUCCESS! Published ${packageJson.name}@${packageJson.version}`));
     console.log(chalk.blue(`Package URL: https://www.npmjs.com/package/${packageJson.name}`));
     
-    // Step 8: Update git tag (optional)
+    
     const tagVersion = await askQuestion('Create git tag for this version?');
     if (tagVersion) {
       await runCommand(`git tag v${packageJson.version}`, 'Creating git tag');
@@ -157,12 +157,12 @@ async function publish() {
   rl.close();
 }
 
-// Handle script exit
+
 process.on('SIGINT', () => {
   console.log(chalk.yellow('\n\n⚠️  Publishing cancelled by user.'));
   rl.close();
   process.exit(0);
 });
 
-// Start the publishing process
+
 publish();

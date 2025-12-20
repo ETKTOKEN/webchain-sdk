@@ -30,7 +30,7 @@ class WebChainClient {
     }
   }
   
-  // === ETH-COMPATIBLE METHODS ===
+  
   async getChainId() {
     return this.call('eth_chainId');
   }
@@ -83,7 +83,7 @@ class WebChainClient {
     return this.call('eth_call', [txObject, blockTag]);
   }
   
-  // === ETK-SPECIFIC METHODS ===
+  
   async getETKChainId() {
     return this.call('etk_chainId');
   }
@@ -95,7 +95,7 @@ class WebChainClient {
   
   async getETKBalance(address, includePending = false) {
     const result = await this.call('etk_getBalance', [address, includePending]);
-    // ETK returns decimal string, convert to number
+    
     return parseFloat(result);
   }
   
@@ -133,19 +133,19 @@ class WebChainClient {
     return this.call('etk_getSupply', []);
   }
   
-  // === ETK OTP TRANSACTIONS ===
+  
   async sendETKTransactionWithOTP(signedTx, userId, otp = null, privateKey = null) {
-    // Always send 4 parameters: [signedTx, userId, otp, privateKey]
+    
     const params = [signedTx, userId, otp, privateKey];
     return this.call('etk_sendRawTransaction', params);
   }
   
-  // WALLET VALIDATION
+  
   async validateWallet(userId, walletAddress) {
     try {
       console.log(`🔍 Validating wallet for user ${userId}...`);
     
-      // The validation URL is: https://rpc.webchain.e-talk.xyz/validate-wallet
+      
       const validationUrl = `${this.rpcUrl}/validate-wallet`;
     
       const response = await axios.get(validationUrl, {
@@ -164,7 +164,7 @@ class WebChainClient {
     }
   }
 
-  // === REST API ENDPOINTS ===
+  
   async getUserBalance(userId, checkValidator = false) {
     try {
       const response = await this.client.get(`/balance?user_id=${userId}&check_validator=${checkValidator}`);
@@ -256,7 +256,7 @@ class WebChainClient {
   }
   
   
-  // === BATCH REQUESTS ===
+  
   async batchCall(requests) {
     try {
       const response = await this.client.post('', requests);

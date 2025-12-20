@@ -14,9 +14,7 @@ const DEFAULT_RPC =
 
 const cli = yargs(hideBin(process.argv));
 
-/**
- * Helper to ask for input (⚠️ input is visible)
- */
+
 function askQuestion(query) {
   const rl = readline.createInterface({
     input: process.stdin,
@@ -35,9 +33,7 @@ cli
   .scriptName('webchain')
   .usage('$0 <command> [options]')
 
-  /* =========================
-     WALLET COMMANDS
-  ========================== */
+  
   .command('wallet', 'Manage wallets', yargs => {
     return yargs
       .command(
@@ -84,9 +80,7 @@ cli
       .demandCommand(1);
   })
 
-  /* =========================
-     ETK TRANSFER
-  ========================== */
+  
   .command(
     'transfer <from> <to> <amount>',
     'Transfer ETK tokens',
@@ -133,7 +127,7 @@ cli
     async argv => {
       const sdk = new WebChainSDK({ rpcUrl: argv.rpc });
     
-      // Validate addresses
+      
       if (
         !WebChainSDK.utils.isValidAddress(argv.from) ||
         !WebChainSDK.utils.isValidAddress(argv.to)
@@ -142,16 +136,14 @@ cli
         process.exit(1);
       }
     
-      // Validate amount
+      
       const amount = parseFloat(argv.amount);
       if (isNaN(amount) || amount <= 0) {
         console.error('❌ Invalid ETK amount');
         process.exit(1);
       }
     
-      /* =========================
-         PRIVATE KEY HANDLING
-      ========================= */
+      
       let privateKey = argv.privateKey;
     
       if (argv.privateKeyFile) {
@@ -168,7 +160,7 @@ cli
         privateKey = (await askQuestion('Enter private key: ')).trim();
       }
     
-      // Normalize private key
+      
       if (!privateKey) {
         console.error('❌ Private key is required');
         process.exit(1);
@@ -183,9 +175,7 @@ cli
         process.exit(1);
       }
     
-      /* =========================
-         VERIFY PRIVATE KEY MATCHES FROM
-      ========================= */
+      
       let derivedWallet;
       try {
         derivedWallet = WebChainSDK.Wallet.fromPrivateKey(privateKey);
@@ -201,9 +191,7 @@ cli
         process.exit(1);
       }
     
-      /* =========================
-         TRANSFER INFO
-      ========================= */
+      
       console.log('\n=== ETK Transfer ===');
       console.log('From:', argv.from);
       console.log('To:', argv.to);
@@ -240,7 +228,7 @@ cli
             } else {
               console.error('❌ Wallet validation failed');
               
-              // Smart error messages 
+               
               if (validation.error === 'User not found') {
                 console.error(`Error: User ID ${argv.userId} does not exist`);
               } else if (validation.error === 'User has no wallet registered') {
@@ -264,7 +252,7 @@ cli
             process.exit(1);
           }
           
-          // Then request OTP 
+          
           const res = await sdk.sendETKTransactionWithOTP(tx.raw, argv.userId, null, privateKey);
           
           if (res === 'pending_otp') {
@@ -300,9 +288,7 @@ cli
     }
   )
 
-  /* =========================
-     ETK BALANCE (ONLY)
-  ========================== */
+  
   .command(
     'etk-balance <address>',
     'Check ETK balance',
@@ -335,9 +321,7 @@ cli
     }
   )
    
-  /* =========================
-   VALIDATORS COMMANDS
-  ========================= */
+  
   .command(
     'validators',
     'List active validators',
@@ -373,9 +357,7 @@ cli
     }
   )
 
-  /* =========================
-     META COMMANDS
-  ========================= */
+  
   .command(
     'chain',
     'Get chain info',
@@ -427,9 +409,7 @@ cli
     console.log(`WebChain CLI v${pkg.version}`);
   })
   
-  /* =========================
-   TRANSACTION DETAILS
-  ========================= */
+  
   .command(
     'tx <hash>',
     'Get transaction details',
@@ -491,9 +471,7 @@ cli
     }
   )
 
-  /* =========================
-   BLOCK DETAILS
-  ========================= */
+  
   .command(
     'block <id>',
     'Get block details',
@@ -528,7 +506,7 @@ cli
           return;
         }
 
-       // Raw JSON output
+       
        if (argv.json) {
          console.log(JSON.stringify(block, null, 2));
          return;
@@ -539,9 +517,7 @@ cli
             ? parseInt(block.number, 16)
             : block.number;
 
-        /* =========================
-           OUTPUT
-        ========================= */
+        
         console.log('\n=== Block ===');
         console.log('Number:', blockNumber);
         console.log('Hash:', block.hash);
