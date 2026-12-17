@@ -93,10 +93,14 @@ class WebChainSDK {
   }
   
   
-  async createETKTransfer(privateKey, toAddress, amountETK) {
+  async createETKTransfer(privateKey, toAddress, amountETK, { nonce } = {}) {
+    if (nonce !== undefined && (!Number.isSafeInteger(nonce) || nonce < 0)) {
+      throw new Error('Invalid transaction nonce.');
+    }
     return this.transactions.createETKTransfer(privateKey, toAddress, amountETK, {
       client: this.client,
-      utils: utils
+      utils: utils,
+      nonce
     });
   }
   

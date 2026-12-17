@@ -1,15 +1,14 @@
 {
   "name": "webchain-blockchain-sdk",
-  "version": "1.1.1",
-  "description": "Official WebChain Blockchain SDK – Secure ETK transfers with mandatory user OTP and wallet ownership verification",
+  "version": "1.2.0",
+  "description": "Official WebChain SDK and CLI for WVM reads, local wallets and protected ETK authorization",
   "main": "src/index.js",
   "bin": {
     "webchain": "./bin/webchain-cli.js"
   },
   "scripts": {
-    "test": "echo \"No tests yet\"",
-    "start": "node bin/webchain-cli.js",
-    "demo": "node examples/transfer-demo.js"
+    "test": "node --test tests/pqc-wallet.test.js tests/cli-tx.test.js tests/etk-amount.test.js tests/terminal-r2.test.mjs",
+    "start": "node bin/webchain-cli.js"
   },
   "keywords": [
     "webchain",
@@ -41,9 +40,25 @@
     "bignumber.js": "^9.3.1",
     "rlp": "^3.0.0",
     "ethereumjs-util": "^7.1.5",
-
     "@ethereumjs/tx": "^4.2.0",
     "@ethereumjs/common": "^4.2.0",
     "@ethereumjs/util": "^9.0.0"
-  }
+  },
+  "files": [
+    "bin/webchain-cli.js",
+    "src/",
+    "types/",
+    "pqc.mjs",
+    "pqc.d.mts",
+    "pqc-recovery.mjs",
+    "pqc-recovery.d.mts",
+    "tests/pqc-wallet.test.js",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md",
+    "tests/cli-tx.test.js",
+    "tests/etk-amount.test.js",
+    "tests/terminal-r2.test.mjs"
+  ],
+  "types": "types/index.d.ts"
 }

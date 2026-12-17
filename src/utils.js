@@ -1,6 +1,20 @@
 const BigNumber = require('bignumber.js');
 
 const utils = {
+  parseETKAmount: (amount) => {
+    // Preserve the decimal text supplied by the CLI. Number callers keep their
+    // existing input type, with the precision of the number they supplied.
+    const decimal = typeof amount === 'number' && Number.isFinite(amount)
+      ? new BigNumber(amount).toFixed()
+      : amount;
+    const match = typeof decimal === 'string' && /^(\d{1,78})(?:\.(\d{1,18}))?$/.exec(decimal);
+    if (!match || match[0] !== decimal) throw new Error('Enter a positive ETK amount with at most 18 decimal places.');
+
+    const units = BigInt(match[1] + (match[2] || '').padEnd(18, '0'));
+    if (units === 0n || units >= (1n << 256n)) throw new Error('ETK amount is out of range.');
+    return units;
+  },
+
   toWei: (amount, decimals = 18) => {
     try {
       // Use BigNumber to avoid floating point issues

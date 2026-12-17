@@ -1,5 +1,19 @@
 const axios = require('axios');
 
+function blockQuantity(value) {
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value) || value < 0) throw new TypeError('Invalid block height');
+    return '0x' + value.toString(16);
+  }
+  if (typeof value === 'string') {
+    if (/^(latest|earliest|pending)$/.test(value)) return value;
+    if (/^(?:[0-9]+|0x[0-9a-f]+)$/i.test(value)) {
+      return '0x' + BigInt(value).toString(16);
+    }
+  }
+  throw new TypeError('Invalid block height');
+}
+
 class WebChainClient {
   constructor(config) {
     this.rpcUrl = config.rpcUrl || 'https://rpc.webchain.e-talk.xyz';
@@ -63,8 +77,7 @@ class WebChainClient {
   }
   
   async getBlockByNumber(blockNumber, fullTxs = false) {
-    const blockNumHex = typeof blockNumber === 'number' ? '0x' + blockNumber.toString(16) : blockNumber;
-    return this.call('eth_getBlockByNumber', [blockNumHex, fullTxs]);
+    return this.call('eth_getBlockByNumber', [blockQuantity(blockNumber), fullTxs]);
   }
   
   async getBlockByHash(blockHash, fullTxs = false) {
@@ -136,8 +149,10 @@ class WebChainClient {
   
   async sendETKTransactionWithOTP(signedTx, userId, otp = null, privateKey = null) {
     
-    const params = [signedTx, userId, otp, privateKey];
-    return this.call('etk_sendRawTransaction', params);
+    if (privateKey !== null && privateKey !== undefined) {
+      throw new Error('Do not send a private key to RPC. Use the protected local-signer flow.');
+    }
+    return this.call('etk_sendRawTransaction', [signedTx, userId, otp]);
   }
   
   

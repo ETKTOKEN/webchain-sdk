@@ -1,4 +1,4 @@
-const RLP = require('rlp');
+const { parseETKAmount } = require('./utils');
 const {
   keccak256,
   privateToAddress,
@@ -38,9 +38,7 @@ class TransactionBuilder {
         '0x' + privateToAddress(privateKeyBuffer).toString('hex');
 
 
-      const amountWei = BigInt(
-        Math.round(Number(amountETK) * 1e18)
-      );
+      const amountWei = parseETKAmount(amountETK);
 
 
       let nonce = options.nonce;
@@ -111,10 +109,10 @@ class TransactionBuilder {
         nonce: tx.nonce.toString(),
         gasPrice: tx.gasPrice.toString(),
         gasLimit: tx.gasLimit.toString(),
-        to: tx.to ? '0x' + tx.to.toString('hex') : null,
+        to: tx.to ? tx.to.toString() : null,
         value: tx.value.toString(),
         from:
-          '0x' + tx.getSenderAddress().toString('hex'),
+          tx.getSenderAddress().toString(),
         chainId: this.chainId
       };
     } catch (error) {

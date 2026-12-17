@@ -5,6 +5,8 @@ const { hideBin } = require('yargs/helpers');
 const readline = require('readline');
 const fs = require('fs');
 const path = require('path');
+const { Writable } = require('node:stream');
+const PqcWallet = require('../src/pqc-wallet');
 
 const WebChainSDK = require('../src/index');
 const pkg = require('../package.json');
@@ -29,6 +31,39 @@ function askQuestion(query) {
   );
 }
 
+function askSecret(label) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Error('Use an interactive terminal for hidden wallet input.');
+  }
+  process.stdout.write(label);
+  const sink = new Writable({ write(chunk, encoding, done) { done(); } });
+  const rl = readline.createInterface({ input: process.stdin, output: sink, terminal: true });
+  return new Promise((resolve, reject) => {
+    rl.on('SIGINT', () => rl.close());
+    rl.once('close', () => reject(new Error('Wallet operation cancelled.')));
+    rl.question('', value => {
+      resolve(value);
+      rl.close();
+      process.stdout.write('\n');
+    });
+  });
+}
+
+async function createPqcWallet() {
+  console.log('Use a strong, password-manager-generated passphrase. Keep it with your recovery plan.');
+  const pass = await askSecret('New backup passphrase (hidden): ');
+  if (pass !== await askSecret('Confirm backup passphrase (hidden): ')) {
+    throw new Error('Passphrases do not match. No wallet created.');
+  }
+  const wallet = PqcWallet.generate(pass);
+  const file = path.resolve('webchain-pqc-' + wallet.address.slice(2) + '.encrypted.pem');
+  fs.writeFileSync(file, wallet.encryptedPrivateKey, { flag: 'wx', mode: 0o600 });
+  console.log('Algorithm: ML-DSA-65');
+  console.log('Address:', wallet.address);
+  console.log('Encrypted backup:', file);
+  console.log('Standalone wallet: no E-TALK enrollment or sending rights.');
+}
+
 cli
   .scriptName('webchain')
   .usage('$0 <command> [options]')
@@ -44,9 +79,23 @@ cli
             describe: 'Display private key (not recommended)',
             type: 'boolean',
             default: false
+          }).option('type', {
+            choices: ['pqc', 'secp256k1'],
+            describe: 'Wallet key type; prompts in a terminal if omitted'
           }),
         async argv => {
+          let type = argv.type;
+          if (!type && !argv.showPrivateKey && process.stdin.isTTY && process.stdout.isTTY) {
+            const answer = (await askQuestion('Wallet type: [1] PQC (ML-DSA-65), [2] secp256k1. Choose 1 or 2: ')).trim();
+            if (!['1', '2'].includes(answer)) throw new Error('Choose 1 or 2. No wallet created.');
+            type = answer === '1' ? 'pqc' : 'secp256k1';
+          }
+          if (type === 'pqc') {
+            if (argv.showPrivateKey) throw new Error('PQC private keys can only be saved as encrypted backups.');
+            return createPqcWallet();
+          }
           console.log('🔐 Generating wallet...\n');
+          console.log('Algorithm: secp256k1');
 
           const wallet = WebChainSDK.Wallet.generate();
 
@@ -66,15 +115,36 @@ cli
       .command(
         'import <privateKey>',
         'Import wallet from private key',
-        {},
+        yargs => yargs.positional('privateKey', { type: 'string', describe: 'secp256k1 private key' }),
         async argv => {
           try {
             const wallet = WebChainSDK.Wallet.fromPrivateKey(argv.privateKey);
             console.log('✅ Wallet imported');
             console.log('Address:', wallet.address);
           } catch (err) {
-            console.error('❌ Error:', err.message);
+            console.error('❌ Wallet import failed: invalid secp256k1 private key.');
+            process.exitCode = 1;
           }
+        }
+      )
+      .command(
+        'restore-pqc <file>',
+        'Recover the address from an encrypted PQC backup',
+        yargs => yargs.positional('file', { type: 'string', describe: 'Encrypted wallet backup' }),
+        async argv => {
+          const fd = fs.openSync(argv.file, 'r');
+          let encrypted;
+          try {
+            const stat = fs.fstatSync(fd);
+            if (!stat.isFile() || stat.size > 16384) throw new Error('Invalid wallet backup.');
+            const data = Buffer.alloc(16385);
+            const size = fs.readSync(fd, data, 0, data.length, 0);
+            if (size > 16384) throw new Error('Invalid wallet backup.');
+            encrypted = data.subarray(0, size).toString('utf8');
+          } finally { fs.closeSync(fd); }
+          const wallet = PqcWallet.restore(encrypted, await askSecret('Backup passphrase (hidden): '));
+          console.log('Algorithm: ML-DSA-65');
+          console.log('Address:', wallet.address);
         }
       )
       .demandCommand(1);
@@ -82,16 +152,19 @@ cli
 
   
   .command(
-    'transfer <from> <to> <amount>',
-    'Transfer ETK tokens',
+    'transfer [from] [to] [amount]',
+    'Send authorized ETK, dry-run, or recover a receipt',
     yargs => {
       return yargs
         .positional('from', { describe: 'Sender address', type: 'string' })
         .positional('to', { describe: 'Recipient address', type: 'string' })
         .positional('amount', { describe: 'Amount of ETK', type: 'string' })
+        .option('mode', { describe: 'Registered wallet signer', choices: ['legacy','pqc'] })
+        .option('pqc-backup', { describe: 'Local encrypted E-TALK validator backup', type: 'string' })
+        .option('recover', { describe: 'Read the saved receipt for this sender address only', type: 'string' })
         .option('private-key', {
           alias: 'k',
-          describe: 'Sender private key',
+          describe: 'Sender private key (prefer the hidden prompt or a key file)',
           type: 'string'
         })
         .option('private-key-file', {
@@ -101,18 +174,11 @@ cli
         .option('user-id', {
           alias: 'u',
           describe: 'User ID for OTP verification',
-          type: 'number',
-          demandOption: true
-        })
-        .option('otp', {
-          alias: 'o',
-          describe: 'OTP code (if already received)',
-          type: 'string'
+          type: 'number'
         })
         .option('rpc', {
           alias: 'r',
-          describe: 'RPC URL',
-          default: DEFAULT_RPC
+          describe: 'RPC URL (dry run only)'
         })
         .option('nonce', {
           describe: 'Manual nonce',
@@ -125,7 +191,47 @@ cli
         });
     },
     async argv => {
-      const sdk = new WebChainSDK({ rpcUrl: argv.rpc });
+      if (argv.recover || !argv.dryRun) {
+        try {
+          const transfer = await import('../src/terminal/transfer.mjs');
+          if (argv.recover) {
+            if (argv.from || argv.to || argv.amount || argv.dryRun || argv.mode || argv.rpc ||
+                argv.privateKey || argv.privateKeyFile || argv.pqcBackup || argv.nonce !== undefined ||
+                argv.userId !== undefined) throw new Error('Use --recover with the sender address only.');
+            const receipt = await transfer.readOriginalReceipt(argv.recover.toLowerCase());
+            console.log('Confirmed receipt:', receipt.hash);
+            return;
+          }
+          if (argv.rpc || argv.nonce !== undefined || argv.privateKey || argv.privateKeyFile ||
+              (argv.mode==='legacy'&&argv.pqcBackup)) {
+            throw new Error('Live send uses the official WebChain endpoint and hidden local input. Do not pass a private key or nonce.');
+          }
+          if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('Use an interactive terminal for a live transfer.');
+          if (typeof argv.from !== 'string' || typeof argv.to !== 'string' || typeof argv.amount !== 'string')
+            throw new Error('Supply sender, recipient, and exact ETK amount.');
+          const units = WebChainSDK.utils.parseETKAmount(argv.amount).toString();
+          const result = await transfer.runLiveTransfer({...argv,units,from:argv.from.toLowerCase(),to:argv.to.toLowerCase()},
+            {askSecret,confirm:async i => {
+              console.log('WebChain:', i.chainId, '· Wallet mode:', i.mode);
+              console.log('Sender:', i.from, '· Account:', i.userId);
+              console.log('Recipient:', i.to, '· Amount:', argv.amount, 'ETK');
+              return (await askQuestion('Type SEND to continue: ')).trim() === 'SEND';
+            }});
+          console.log('Confirmed receipt:', result.hash);
+        } catch (e) { console.error(e.message); process.exitCode=1; }
+        return;
+      }
+      if (argv.mode === 'pqc' || argv.pqcBackup) {
+        console.error('The legacy raw-transaction dry run does not use a PQC backup. Use wallet restore-pqc for local recovery.');
+        process.exitCode=1;
+        return;
+      }
+      if (!Number.isSafeInteger(argv.userId) || argv.userId<1 || !argv.from || !argv.to || !argv.amount) {
+        console.error('Supply a sender, recipient, amount, and --user-id.');
+        process.exitCode=1;
+        return;
+      }
+      const sdk = new WebChainSDK({ rpcUrl: argv.rpc || DEFAULT_RPC });
     
       
       if (
@@ -137,10 +243,13 @@ cli
       }
     
       
-      const amount = parseFloat(argv.amount);
-      if (isNaN(amount) || amount <= 0) {
-        console.error('❌ Invalid ETK amount');
-        process.exit(1);
+      const amount = argv.amount;
+      try {
+        WebChainSDK.utils.parseETKAmount(amount);
+      } catch (error) {
+        console.error(error.message);
+        process.exitCode = 1;
+        return;
       }
     
       
@@ -156,8 +265,7 @@ cli
       }
     
       if (!privateKey) {
-        console.log('⚠️ Private key input is visible');
-        privateKey = (await askQuestion('Enter private key: ')).trim();
+        privateKey = (await askSecret('Enter private key (hidden): ')).trim();
       }
     
       
@@ -209,78 +317,7 @@ cli
     
         console.log('✅ Transaction created');
         console.log('Hash:', tx.hash);
-    
-        if (argv.dryRun) {
-          console.log('\n🧪 Dry run complete');
-          console.log(tx.raw.substring(0, 100) + '...');
-          return;
-        }
-    
-        if (!argv.otp) {
-          console.log('\n📱 Requesting OTP...');
-          
-          try {
-            const validation = await sdk.validateWallet(argv.userId, argv.from);
-            
-            if (validation.valid) {
-              console.log('✅ Wallet validation successful');
-              console.log(`Wallet ${argv.from} belongs to user ${argv.userId}`);
-            } else {
-              console.error('❌ Wallet validation failed');
-              
-               
-              if (validation.error === 'User not found') {
-                console.error(`Error: User ID ${argv.userId} does not exist`);
-              } else if (validation.error === 'User has no wallet registered') {
-                console.error(`Error: User ${argv.userId} has no wallet registered`);
-              } else if (validation.error === 'Invalid wallet address format') {
-                console.error(`Error: Invalid wallet address format: ${argv.from}`);
-              } else if (validation.error) {
-                console.error(`Error: ${validation.error}`);
-              } else if (validation.expected_wallet) {
-                console.error(`Expected: ${validation.expected_wallet}`);
-                console.error(`Got: ${validation.provided_wallet || argv.from}`);
-              } else {
-                console.error(`Wallet ${argv.from} does not belong to user ${argv.userId}`);
-              }
-              
-              process.exit(1);
-            }
-            
-          } catch (error) {
-            console.error('❌ Wallet validation error:', error.message);
-            process.exit(1);
-          }
-          
-          
-          const res = await sdk.sendETKTransactionWithOTP(tx.raw, argv.userId, null, privateKey);
-          
-          if (res === 'pending_otp') {
-            argv.otp = (await askQuestion('Enter OTP: ')).trim();
-          } else {
-            console.log('✅ Transaction sent');
-            console.log(
-              'Explorer:',
-              `https://e-talk.xyz/webchain/?tx=${res.replace('0x', '')}`
-            );
-            return;
-          }
-        }
-    
-        console.log('\n📤 Submitting transaction...');
-        
-        const txHash = await sdk.sendETKTransactionWithOTP(
-          tx.raw,
-          argv.userId,
-          argv.otp,
-          privateKey
-        );
-    
-        console.log('✅ Transaction submitted');
-        console.log(
-          'Explorer:',
-          `https://e-talk.xyz/webchain/?tx=${txHash.replace('0x', '')}`
-        );
+        console.log('Dry run complete. No request was submitted.');
       } catch (err) {
         console.error('❌ Transfer failed:', err.message);
         process.exit(1);
@@ -433,17 +470,19 @@ cli
     async argv => {
       const sdk = new WebChainSDK({ rpcUrl: argv.rpc });
 
-      if (!argv.hash.startsWith('0x')) {
+      if (!/^0x[0-9a-f]{64}$/i.test(argv.hash)) {
         console.error('❌ Invalid transaction hash');
+        process.exitCode = 1;
         return;
       }
 
       try {
-        const tx = await sdk.getTransaction(argv.hash);
+        const tx = await sdk.getTransactionByHash(argv.hash);
         const receipt = await sdk.getTransactionReceipt(argv.hash);
 
         if (!tx) {
           console.error('❌ Transaction not found');
+          process.exitCode = 1;
           return;
         }
 
@@ -458,15 +497,20 @@ cli
         console.log('To:', tx.to || 'Contract Creation');
         console.log('Value:', WebChainSDK.utils.fromWei(tx.value), 'ETK');
         console.log('Nonce:', tx.nonce);
-        console.log('Gas Used:', receipt?.gasUsed || 'Pending');
+        console.log('Gas Used:', receipt?.gasUsed ?? (receipt ? 'Unknown' : 'Pending'));
         console.log('Block:', tx.blockNumber ?? 'Pending');
-        console.log('Status:', receipt ? (receipt.status ? 'Success' : 'Failed') : 'Pending');
+        const status = !receipt ? 'Pending'
+          : [true, 1, '1', '0x1'].includes(receipt.status) ? 'Success'
+          : [false, 0, '0', '0x0'].includes(receipt.status) ? 'Failed'
+          : 'Unknown';
+        console.log('Status:', status);
         console.log(
           'Explorer:',
           `https://e-talk.xyz/webchain/?tx=${tx.hash.replace('0x', '')}`
         );
       } catch (err) {
         console.error('❌ Error:', err.message);
+        process.exitCode = 1;
       }
     }
   )
@@ -478,7 +522,7 @@ cli
     yargs => {
       return yargs
         .positional('id', {
-          describe: 'Block number or block hash',
+          describe: 'Decimal or hex block height, block tag, or 32-byte block hash',
           type: 'string'
         })
         .option('rpc', {
@@ -494,7 +538,7 @@ cli
     },
     async argv => {
       const sdk = new WebChainSDK({ rpcUrl: argv.rpc });
-      const isHash = argv.id.startsWith('0x');
+      const isHash = /^0x[0-9a-f]{64}$/i.test(argv.id);
 
       try {
         const block = isHash
@@ -503,6 +547,7 @@ cli
 
         if (!block) {
           console.error('❌ Block not found');
+          process.exitCode = 1;
           return;
         }
 
@@ -540,6 +585,7 @@ cli
         );
       } catch (err) {
         console.error('❌ Error:', err.message);
+        process.exitCode = 1;
       }
     }
   )
