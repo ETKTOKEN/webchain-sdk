@@ -6,6 +6,10 @@ function readReply(r,q){
         need(typeof r.txHash==='string'&&/^(?:0x)?[a-f0-9]{64}$/.test(r.txHash),'Invalid confirmation hash.');
         return {state:'confirmed',operationId:q.operationId,txHash:r.txHash};
     }
+    if(r.state==='closed_no_debit'){
+        need(Object.keys(r).sort().join(',')==='operationId,state','Unexpected WVM-20 closure result.');
+        return {state:r.state,operationId:q.operationId};
+    }
     need(['busy','pending_recovery','not_found'].includes(r.state),'Unexpected WVM-20 state.');
     return {state:r.state,operationId:q.operationId};
 }
@@ -27,7 +31,7 @@ export async function sendToken({request,rpc,keySha256,signer,save,askOtp,confir
     await save({schema:1,operation:q,proof});
     try{
         const result=readReply(await rpc({...q,action:'submit',proof,otp}),q);
-        need(result.state==='confirmed','Confirmation not returned.');
+        need(['confirmed','closed_no_debit'].includes(result.state),'Confirmation not returned.');
         return result;
     }catch{
         throw new Error('No confirmed response. Do not submit again. Run token-transfer --recover for this wallet.');

@@ -14,6 +14,12 @@ const pkg = require('../package.json');
 const DEFAULT_RPC =
   process.env.WEBCHAIN_RPC || 'https://rpc.webchain.e-talk.xyz';
 
+function printClosedTransfer(result) {
+  console.log(result.localRecoveryFileRetained
+    ? 'Transfer declined. No funds moved. The recovery record is still pending locally. Run recovery again before starting a new transfer.'
+    : 'Transfer declined. No funds moved. You can start a new transfer.');
+  process.exitCode = 1;
+}
 const cli = yargs(hideBin(process.argv));
 
 
@@ -199,6 +205,8 @@ cli
           console.log('Confirmed WVM-20 receipt:',result.txHash);
           console.log('Operation:',result.operationId);
           if(result.localRecoveryFileRetained)console.log('The local recovery file was kept; do not submit again.');
+        }else if(result.state==='closed_no_debit'){
+          printClosedTransfer(result);
         }else if(result.state==='cancelled'){
           console.log('Cancelled before submission. No transfer sent.');
         }else{
@@ -257,7 +265,8 @@ cli
                 argv.privateKey || argv.privateKeyFile || argv.pqcBackup || argv.nonce !== undefined ||
                 argv.userId !== undefined) throw new Error('Use --recover with the sender address only.');
             const receipt = await transfer.readOriginalReceipt(argv.recover.toLowerCase());
-            console.log('Confirmed receipt:', receipt.hash);
+            if(receipt.status==='closed_no_debit')printClosedTransfer(receipt);
+            else console.log('Confirmed receipt:', receipt.hash);
             return;
           }
           if (argv.rpc || argv.nonce !== undefined || argv.privateKey || argv.privateKeyFile ||
@@ -275,7 +284,8 @@ cli
               console.log('Recipient:', i.to, '· Amount:', argv.amount, 'ETK');
               return (await askQuestion('Type SEND to continue: ')).trim() === 'SEND';
             }});
-          console.log('Confirmed receipt:', result.hash);
+          if(result.status==='closed_no_debit')printClosedTransfer(result);
+          else console.log('Confirmed receipt:', result.hash);
         } catch (e) { console.error(e.message); process.exitCode=1; }
         return;
       }

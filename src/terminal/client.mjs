@@ -4,6 +4,13 @@ const address = /^0x[a-f0-9]{40}$/;
 const hash = /^0x[a-f0-9]{64}$/;
 const fields = ['chainId','userId','from','to','units','nonce','mode','policyVersion','credential','challenge','expiresAt'];
 const need = (ok,label) => {if (!ok) throw new Error(label);};
+const outcome = (r,challenge) => {
+  if (r?.status === 'closed_no_debit') {
+    need(r.challenge===challenge&&Object.keys(r).sort().join(',')==='challenge,status','Native ETK closure differs from the saved transfer');
+    return {status:'closed_no_debit',challenge};
+  }
+  return receipt(r);
+};
 const receipt = r => {
   need(r?.status === 'confirmed' && typeof r.hash === 'string' && hash.test(r.hash), 'Canonical receipt unavailable');
   return {status:'confirmed',hash:r.hash};
@@ -65,12 +72,12 @@ export function terminalClientR2({transport,sign,now=()=>Math.floor(Date.now()/1
     // This evidence contains a scoped signature, not a private key, passphrase, or OTP.
     // Persistence is required before any request that could book a debit.
     await persist(Object.freeze({challenge:s.intent.challenge,proof:s.proof,expiresAt:s.intent.expiresAt}));
-    return receipt(await call({action:'submit',challenge:s.intent.challenge,proof:s.proof,otp}));
+    return outcome(await call({action:'submit',challenge:s.intent.challenge,proof:s.proof,otp}),s.intent.challenge);
   }
   async function recover(handle){
     const s=state(handle);
     need(s.phase==='receipt-only','No submitted transfer to reconcile');
-    return receipt(await call({action:'receipt',challenge:s.intent.challenge,proof:s.proof}));
+    return outcome(await call({action:'receipt',challenge:s.intent.challenge,proof:s.proof}),s.intent.challenge);
   }
   return Object.freeze({prepare,requestOtp,submit,recover});
 }

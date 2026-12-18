@@ -1,6 +1,6 @@
 import {homedir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {open,mkdir,lstat,realpath,rename,unlink} from 'node:fs/promises';
+import {open,mkdir,lstat,realpath,link,unlink} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {terminalClientR2} from './client.mjs';
 import {signLegacy} from './wire.mjs';
@@ -74,6 +74,17 @@ function validateSaved(s){
     throw Error('Recovery file is invalid.');
   return s;
 }
+async function closeOrArchive(p,challenge,result,archive){
+  if(!archive)return {...result,localRecoveryFileRetained:true};
+  const suffix=result.status==='closed_no_debit'?'closed':'confirmed';
+  try{
+    const target=join(p.dir,challenge+'.'+suffix+'.json');
+    // Link atomically without replacing another archive. Preserve the pending file on failure.
+    await link(p.path,target);
+    await unlink(p.path);
+    return result;
+  }catch{return {...result,localRecoveryFileRetained:true};}
+}
 async function lookupOriginalReceipt(from,p,transport,archive){
   const s=validateSaved(JSON.parse(await smallFile(p.path,8192,true)));
   if(s.from!==from||now()>=s.expiresAt+86400)throw Error('Receipt window expired or wallet differs. Keep the recovery file.');
@@ -82,10 +93,13 @@ async function lookupOriginalReceipt(from,p,transport,archive){
     params:{action:'receipt',challenge:s.challenge,proof:s.proof}});
   const r=reply?.result;
   if(reply?.id!==id||reply.jsonrpc!=='2.0'||Object.hasOwn(reply,'error')||
-    r?.status!=='confirmed'||typeof r.hash!=='string'||!/^0x[a-f0-9]{64}$/.test(r.hash))
+    !r||typeof r!=='object'||Array.isArray(r))
     throw Error('Receipt not confirmed. Keep the recovery file; do not start another transfer.');
-  if(archive)await rename(p.path,join(p.dir,s.challenge+'.confirmed.json'));
-  return {status:'confirmed',hash:r.hash};
+  if(r.status==='closed_no_debit'&&r.challenge===s.challenge&&Object.keys(r).sort().join(',')==='challenge,status')
+    return closeOrArchive(p,s.challenge,{status:r.status,challenge:s.challenge},archive);
+  if(r.status!=='confirmed'||typeof r.hash!=='string'||!/^0x[a-f0-9]{64}$/.test(r.hash))
+    throw Error('Receipt not confirmed. Keep the recovery file; do not start another transfer.');
+  return closeOrArchive(p,s.challenge,{status:'confirmed',hash:r.hash},archive);
 }
 export async function readOriginalReceipt(from,{transport=officialTransport,root}={}){
   const p=await paths(from,root);
@@ -129,8 +143,7 @@ export async function runLiveTransfer(args,{askSecret,confirm,transport=official
       finally{await fd.close();}
       persisted=true;
     });
-    await rename(p.path,join(p.dir,handle.challenge+'.confirmed.json'));
-    return r;
+    return await closeOrArchive(p,handle.challenge,r,true);
   } catch(e) {
     if(!persisted)throw Error('Recovery record could not be saved. No payment request submitted from this attempt.');
     try{return await lookupOriginalReceipt(args.from,p,transport,true);}

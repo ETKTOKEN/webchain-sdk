@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.1
+
+- Fix CLI lockout after a declined WVM-20 or native ETK transfer. An authenticated
+  gateway result confirming closure without a debit lets the CLI archive that
+  operation and start a fresh transfer.
+- Keep recovery records when the outcome is unknown or still pending. Recovery
+  checks the original operation and never submits another payment.
+- Keep local signing, validator checks, and per-transaction OTP requirements unchanged.
+
 ## 1.3.0
 
 - Add WVM-20 CLI transfers for enrolled PQC validators, with exact amounts, local signing and scoped OTP.

@@ -39,3 +39,49 @@ test('local proof, one submit only, and read-only recovery after a dropped reply
   assert.equal((await recoverToken({record:stored,rpc})).state,'confirmed');
   assert.deepEqual(seen,['prepare','prove','submit','receipt']);
 });
+
+test('only a matching generic closure releases a pre-existing WVM-20 recovery file',async()=>{
+  const {mkdtemp,rm,readFile,writeFile,access}=await import('node:fs/promises');
+  const {tmpdir}=await import('node:os');
+  const {join}=await import('node:path');
+  const {runTokenTransfer,readOriginalTokenReceipt}=await import('../src/terminal/token-transfer.mjs');
+  const root=await mkdtemp(join(tmpdir(),'webchain-closure-'));
+  const pending=join(root,q.from+'.pending.json');
+  const old=JSON.stringify({schema:1,operation:q,proof:'aa'.repeat(3309)});
+  const no=()=>{throw Error('unexpected prompt or network')};
+  const args={...q,operationId:'wc1_'+'f'.repeat(32),pqcBackup:join(root,'absent.json')};
+  try{
+    await writeFile(pending,old,{mode:0o600});
+    for(const state of ['busy','not_found','pending_recovery']){
+      assert.equal((await readOriginalTokenReceipt(q.from,{root,transport:async p=>{
+        assert.equal(p.action,'receipt'); assert.equal(p.otp,undefined);
+        return {state,operationId:q.operationId};
+      }})).state,state);
+      await assert.rejects(runTokenTransfer(args,{root,transport:no,review:no}),/Previous WVM-20 outcome unresolved/);
+      assert.equal(await readFile(pending,'utf8'),old);
+    }
+    for(const r of [{state:'closed_no_debit',operationId:args.operationId},
+          {state:'closed_no_debit',operationId:q.operationId,reason:'not public'}]){
+      await assert.rejects(readOriginalTokenReceipt(q.from,{root,transport:async()=>r}),/closure result|did not match/);
+    }
+    const r=await readOriginalTokenReceipt(q.from,{root,transport:async()=>({state:'closed_no_debit',operationId:q.operationId})});
+    assert.equal(r.state,'closed_no_debit');
+    assert.equal(await readFile(join(root,q.operationId+'.closed.json'),'utf8'),old);
+    await assert.rejects(access(pending),{code:'ENOENT'});
+    await assert.rejects(runTokenTransfer(args,{root,transport:no,review:no}),{code:'ENOENT'});
+  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('WVM-20 submit accepts a matched closure without sending again',async()=>{
+  const {privateKey}=generateKeyPairSync('ml-dsa-65'); const phases=[];
+  const answer=await sendToken({request:q,keySha256:f.profile.keySha256,
+    signer:{sign:b=>sign(null,b,privateKey)},clock:()=>f.now,askOtp:async()=>'123456',
+    save:async()=>{phases.push('save');},confirm:async()=>true,rpc:async p=>{
+      phases.push(p.action);
+      if(p.action==='prepare')return prep;
+      if(p.action==='prove')return {state:'pending_otp',operationId:q.operationId};
+      return {state:'closed_no_debit',operationId:q.operationId};
+    }});
+  assert.equal(answer.state,'closed_no_debit');
+  assert.deepEqual(phases,['prepare','prove','save','submit']);
+});

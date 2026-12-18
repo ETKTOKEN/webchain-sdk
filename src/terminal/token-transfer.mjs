@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { mkdir, lstat, open, realpath, rename, unlink } from 'node:fs/promises';
+import { mkdir, lstat, open, realpath, link, unlink } from 'node:fs/promises';
 import { tokenOperation } from './token-wire.mjs';
 import { sendToken, recoverToken } from './token-flow.mjs';
 import { restoreTokenValidatorBackup } from './token-pqc-recovery.mjs';
@@ -64,10 +64,11 @@ async function exclusive(p,fn){
     try{await fd.writeFile(String(process.pid)+'\n');await fd.sync();return await fn();}
     finally{await fd.close();await unlink(p.lock);}
 }
-async function archive(p,id){
-    const to=join(p.dir,id+'.confirmed.json');
-    need(!await exists(to),'Confirmed recovery archive already exists; keep the pending file.');
-    await rename(p.record,to);
+async function archive(p,id,state){
+    const suffix=state==='closed_no_debit'?'closed':'confirmed';
+    const to=join(p.dir,id+'.'+suffix+'.json');
+    await link(p.record,to);
+    await unlink(p.record);
 }
 export async function runTokenTransfer(args,{askSecret,review,confirm,transport=officialTokenTransport,root,clock=now}={}){
     const op=tokenOperation(args);
@@ -89,8 +90,8 @@ export async function runTokenTransfer(args,{askSecret,review,confirm,transport=
               try{await fd.writeFile(JSON.stringify(record)+'\n');await fd.sync();}
               finally{await fd.close();}
            }});
-        if(r.state==='confirmed'){
-           try{await archive(p,r.operationId);}
+        if(['confirmed','closed_no_debit'].includes(r.state)){
+           try{await archive(p,r.operationId,r.state);}
            catch{return {...r,localRecoveryFileRetained:true};}
         }
         return r;
@@ -103,8 +104,9 @@ export async function readOriginalTokenReceipt(from,{transport=officialTokenTran
         const record=JSON.parse(await small(p.record,8192,true));
         need(record?.operation?.from===from,'Recovery file does not match this sender.');
         const r=await recoverToken({record,rpc:transport});
-        if(r.state==='confirmed'&&archiveOk){
-          try{await archive(p,r.operationId);}catch{return {...r,localRecoveryFileRetained:true};}
+        if(['confirmed','closed_no_debit'].includes(r.state)){
+          if(!archiveOk)return {...r,localRecoveryFileRetained:true};
+          try{await archive(p,r.operationId,r.state);}catch{return {...r,localRecoveryFileRetained:true};}
         }
         return r;
     };
