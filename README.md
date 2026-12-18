@@ -2,14 +2,14 @@
 
 Use the WebChain SDK to read WVM network data, manage local wallets, and authorize native ETK transfers from an eligible E-TALK validator wallet. WebChain is a WVM chain with an EVM-compatible JSON-RPC interface. Its mainnet chain ID is `1000001`.
 
-This release covers **native ETK**. It does not add WVM-20 transfers to the CLI.
+Native ETK commands are unchanged. This release adds WVM-20 transfers for eligible PQC-enrolled validators.
 
 ## Get started
 
 Use Node.js 24 with native ML-DSA-65 support. Install the exact release or archive you intend to use:
 
 ```sh
-npm install "webchain-blockchain-sdk@1.2.0"
+npm install "webchain-blockchain-sdk@1.3.0"
 npx --no-install webchain version
 npx --no-install webchain --help
 ```
@@ -40,6 +40,18 @@ webchain transfer --recover SENDER
 This looks up the original operation and does not submit another payment. After the OTP step, if there is no confirmed outcome, keep the recovery record under `~/.webchain-sdk/receipts/`; do not delete it, clear a lock or start a new transfer while the original is unresolved. The record contains a scoped signature, not the wallet key, passphrase or OTP. Treat it as private.
 
 If a quote is rejected **before** the confirmation prompt, no payment was submitted. Check that the clock is synchronized (on Windows, **Date & time → Sync now**). If a fresh quote still fails, report the error without sharing any key, backup, passphrase or OTP. Do not bypass expiry or edit a quote.
+
+## Send WVM-20 from an enrolled validator
+
+```sh
+webchain token-status
+webchain token-transfer SENDER RECIPIENT 0.01 --token-id 14 --user-id USER_ID --pqc-backup ./encrypted-validator-backup.json
+webchain token-transfer --recover SENDER
+```
+
+Use Node.js 24. Token ID 14 is WUSD on WebChain mainnet; use the canonical ID of the token you intend to send. The amount is an exact decimal in that token's units, not ETK. The enrolled validator backup and passphrase stay on your PC. Verify the token ID, amount and full recipient in the OTP email. There is no legacy-key fallback, custom transfer RPC, or inline passphrase.
+
+If the submit response is unclear, use read-only recovery and do not send again. Token receipts are separate from ETK receipts under `~/.webchain-sdk/token-receipts/`. Keep any pending file and do not clear a lock to retry. The file contains a scoped proof, not the backup, passphrase, OTP, or prepare ticket.
 
 ## Wallets and backup formats
 

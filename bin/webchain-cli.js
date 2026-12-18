@@ -151,6 +151,64 @@ cli
   })
 
   
+  .command('token-status', 'Read W8 WVM-20 CLI availability (no wallet or OTP)',
+    yargs => yargs.strictOptions(), async () => {
+      try {
+        const { officialTokenTransport } = await import('../src/terminal/token-transfer.mjs');
+        const result = await officialTokenTransport([]);
+        if (!['validator_pqc_open','validator_pqc_stopped','validator_pqc_paused'].includes(result.state)) {
+          throw new Error('Unrecognized WVM-20 gateway status.');
+        }
+        console.log('WVM-20 CLI:', result.state === 'validator_pqc_open' ? 'open for enrolled PQC validators' : 'not accepting sends');
+        console.log('Read only. No wallet, OTP, or transfer used.');
+      } catch (e) { console.error(e.message); process.exitCode = 1; }
+    })
+  .command('token-transfer [from] [to] [amount]', 'Send WVM-20 from an enrolled PQC validator or recover its receipt',
+    yargs => yargs
+      .positional('from', { type: 'string', describe: 'Enrolled validator wallet' })
+      .positional('to', { type: 'string', describe: 'Exact recipient address' })
+      .positional('amount', { type: 'string', describe: 'Exact decimal token amount (not ETK)' })
+      .option('token-id', { type: 'number', describe: 'Canonical WVM-20 token ID' })
+      .option('user-id', { type: 'number', describe: 'E-TALK validator account ID' })
+      .option('pqc-backup', { type: 'string', describe: 'Existing encrypted validator JSON backup; stays local' })
+      .option('recover', { type: 'string', describe: 'Read-only lookup of the pending receipt by sender' })
+      .strictOptions(),
+    async argv => {
+      try {
+        const token = await import('../src/terminal/token-transfer.mjs');
+        let result;
+        if (argv.recover !== undefined) {
+          if ([argv.from,argv.to,argv.amount,argv.tokenId,argv.userId,argv.pqcBackup].some(v=>v!==undefined))
+            throw new Error('Use --recover with the sender address only.');
+          result=await token.readOriginalTokenReceipt(argv.recover.toLowerCase());
+        } else {
+          if (!process.stdin.isTTY || !process.stdout.isTTY)
+            throw new Error('Use an interactive terminal for a live WVM-20 transfer.');
+          if (typeof argv.from!=='string'||typeof argv.to!=='string'||typeof argv.amount!=='string')
+            throw new Error('Supply sender, recipient, exact token amount, --token-id, --user-id and --pqc-backup.');
+          result=await token.runTokenTransfer({...argv,from:argv.from.toLowerCase(),to:argv.to.toLowerCase()},
+            {askSecret,review:async o=>{
+              console.log('WVM-20 token #'+o.tokenId+' · Amount '+o.amount);
+              console.log('Sender:',o.from,'· Validator:',o.userId);
+              console.log('Recipient:',o.to);
+              console.log('Check the exact amount, token ID and full recipient in the OTP email before using the code.');
+              return (await askQuestion('Type PREPARE to continue: ')).trim()==='PREPARE';
+            },confirm:async()=> (await askQuestion('Type SEND to submit this WVM-20 transfer: ')).trim()==='SEND'});
+        }
+        if(result.state==='confirmed'){
+          console.log('Confirmed WVM-20 receipt:',result.txHash);
+          console.log('Operation:',result.operationId);
+          if(result.localRecoveryFileRetained)console.log('The local recovery file was kept; do not submit again.');
+        }else if(result.state==='cancelled'){
+          console.log('Cancelled before submission. No transfer sent.');
+        }else{
+          console.log('WVM-20 receipt:',result.state,'· Operation:',result.operationId);
+          console.log('Keep the recovery file. Do not start another transfer for this operation.');
+          process.exitCode=1;
+        }
+      } catch (e) { console.error(e.message); process.exitCode=1; }
+    })
+
   .command(
     'transfer [from] [to] [amount]',
     'Send authorized ETK, dry-run, or recover a receipt',

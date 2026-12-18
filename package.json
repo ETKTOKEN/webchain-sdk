@@ -1,13 +1,13 @@
 {
   "name": "webchain-blockchain-sdk",
-  "version": "1.2.0",
-  "description": "Official WebChain SDK and CLI for WVM reads, local wallets and protected ETK authorization",
+  "version": "1.3.0",
+  "description": "Official WebChain SDK and CLI for WVM reads, local wallets and protected ETK and WVM-20 authorization",
   "main": "src/index.js",
   "bin": {
     "webchain": "./bin/webchain-cli.js"
   },
   "scripts": {
-    "test": "node --test tests/pqc-wallet.test.js tests/cli-tx.test.js tests/etk-amount.test.js tests/terminal-r2.test.mjs",
+    "test": "node --test tests/pqc-wallet.test.js tests/cli-tx.test.js tests/etk-amount.test.js tests/terminal-r2.test.mjs tests/token-cli.test.mjs",
     "start": "node bin/webchain-cli.js"
   },
   "keywords": [
@@ -58,7 +58,9 @@
     "CHANGELOG.md",
     "tests/cli-tx.test.js",
     "tests/etk-amount.test.js",
-    "tests/terminal-r2.test.mjs"
+    "tests/terminal-r2.test.mjs",
+    "tests/token-cli.test.mjs",
+    "tests/token-cli.fixture.json"
   ],
   "types": "types/index.d.ts"
 }

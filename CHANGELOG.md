@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- Add WVM-20 CLI transfers for enrolled PQC validators, with exact amounts, local signing and scoped OTP.
+- Add read-only WVM-20 availability and receipt recovery. Existing ETK commands remain unchanged.
+- Verified a live 0.01 WUSD transfer on Windows using local PQC signing and transaction-specific OTP.
+
 ## 1.2.0
 
 - Added terminal ETK sends for eligible legacy and current-flow PQC validators, with local signing and transaction-bound OTP under existing WebChain policy.
